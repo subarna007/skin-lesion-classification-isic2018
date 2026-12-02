@@ -68,7 +68,7 @@
 
 \textbf{Results.} ConvNeXt-Tiny reached a balanced accuracy of 76.7\pct{} (95\pct{} CI 72.2--80.9\pct) against 71.3\pct{} (66.4--75.6\pct) for the baseline, and a macro-averaged AUC of 0.966 (0.957--0.974) against 0.932 (0.919--0.944). Melanoma sensitivity as the top prediction rose from 62.2\pct{} to 82.1\pct{} (76.1--87.7\pct). At the validation-tuned threshold, the model flagged 94.2\pct{} (90.4--97.5\pct) of test melanomas at 75.5\pct{} specificity. Actinic keratosis sensitivity fell from 76.1\pct{} to 50.0\pct, and nevi predicted as melanoma were the most frequent error.
 
-\textbf{Conclusions.} Under a leakage-free protocol, a modern convolutional architecture with class-balanced sampling markedly improved melanoma detection over a capstone-style baseline, and a threshold chosen on validation data transferred to the test set. External validation on images from South Asian clinics is needed before any clinical use.
+\textbf{Conclusions.} Under a leakage-free protocol, a modern convolutional architecture with class-balanced sampling markedly improved melanoma detection over a conventional ResNet-50 baseline, and a threshold chosen on validation data transferred to the test set. External validation on images from South Asian clinics is needed before any clinical use.
 
 \textbf{Keywords:} skin lesion classification; dermoscopy; melanoma; deep learning; ConvNeXt; data leakage; class imbalance; explainability; HAM10000
 }
@@ -83,10 +83,10 @@ Deep learning has reached dermatologist-level performance on curated dermoscopic
 
 HAM10000, released as the ISIC 2018 Task 3 training set, is the most widely used public benchmark for seven-class dermoscopic classification \cite{codella2019,tschandl2018}. It contains 10,015 images of 7,470 lesions, so many lesions appear more than once. When studies split it at random by image, photographs of the same lesion can land in both training and test sets. Duplicates across ISIC partitions \cite{cassidy2022} and lesion-level leakage in a derived benchmark \cite{abhishek2025} have been documented, and both inflate reported performance. Many studies also report overall accuracy, which on HAM10000 is dominated by the nevus class (67\pct{} of images), rather than balanced accuracy, the official challenge metric \cite{codella2019}.
 
-This work began as an MSc capstone project that trained a ResNet-50 on an image-level split. It reported 76.7\pct{} accuracy but only 36.3\pct{} melanoma recall, and model selection and evaluation used the same split. Here I rebuild the pipeline with a stricter protocol and ask how much of that weakness a modern architecture and better imbalance handling can fix. My contributions are:
+This work revisits an earlier MSc project of mine that trained a ResNet-50 on an image-level split. It reported 76.7\pct{} accuracy but only 36.3\pct{} melanoma recall, and model selection and evaluation used the same split. Here I rebuild the pipeline with a stricter protocol and ask how much of that weakness a modern architecture and better imbalance handling can fix. My contributions are:
 \begin{enumerate}
   \item a lesion-grouped, class-stratified train / validation / test split of HAM10000, released with the code so that results can be reproduced and compared;
-  \item a controlled comparison of a capstone-style ResNet-50 baseline with ConvNeXt-Tiny trained with class-balanced sampling, both evaluated once on the same held-out test set with bootstrap confidence intervals;
+  \item a controlled comparison of a conventional ResNet-50 baseline with ConvNeXt-Tiny trained with class-balanced sampling, both evaluated once on the same held-out test set with bootstrap confidence intervals;
   \item a melanoma screening operating point fixed on validation data before testing, reporting the sensitivity and specificity a triage user would actually experience;
   \item an open-source prototype that combines the classifier with class-specific Grad-CAM, image-based ABCD descriptors and similar-case retrieval, illustrating how the model could support referral decisions in a district hospital.
 \end{enumerate}
@@ -151,7 +151,7 @@ Lesions & 5,230 & 1,120 & 1,120 & 7,470 \\
 \end{table}
 
 \subsection{Models and training}
-Both models were ImageNet-pretrained networks from the timm library \cite{wightman2019} with a new seven-way classification head, fine-tuned end to end. Table~\ref{tab:settings} lists the settings. The baseline reproduces the capstone design: ResNet-50 \cite{he2016} at 224\,px with a cross-entropy loss weighted by inverse class frequency and light augmentation. The second model, ConvNeXt-Tiny \cite{liu2022} at 384\,px, replaces the weighted loss with class-balanced sampling, in which each training image is drawn with probability inversely proportional to its class size, and adds stronger augmentation and label smoothing \cite{szegedy2016}.
+Both models were ImageNet-pretrained networks from the timm library \cite{wightman2019} with a new seven-way classification head, fine-tuned end to end. Table~\ref{tab:settings} lists the settings. The baseline reproduces the design of that earlier project: ResNet-50 \cite{he2016} at 224\,px with a cross-entropy loss weighted by inverse class frequency and light augmentation. The second model, ConvNeXt-Tiny \cite{liu2022} at 384\,px, replaces the weighted loss with class-balanced sampling, in which each training image is drawn with probability inversely proportional to its class size, and adds stronger augmentation and label smoothing \cite{szegedy2016}.
 
 \begin{table}[ht]
 \centering
@@ -292,12 +292,12 @@ In 13 of the 14 inspected test images, the Grad-CAM maps lay on the lesion rathe
 % ------------------------------------------------------------------ 5
 \section{Discussion}
 \subsection{Principal findings}
-Under a lesion-grouped protocol with a test set used once, ConvNeXt-Tiny with class-balanced sampling detected 82.1\pct{} of melanomas as its top prediction, against 62.2\pct{} for a capstone-style ResNet-50. A threshold fixed on validation data for 90\pct{} sensitivity gave 94.2\pct{} sensitivity on the test set, so the operating point transferred rather than having been tuned to the test images. Macro-AUC improved from 0.932 to 0.966 with non-overlapping intervals.
+Under a lesion-grouped protocol with a test set used once, ConvNeXt-Tiny with class-balanced sampling detected 82.1\pct{} of melanomas as its top prediction, against 62.2\pct{} for a conventional ResNet-50 baseline. A threshold fixed on validation data for 90\pct{} sensitivity gave 94.2\pct{} sensitivity on the test set, so the operating point transferred rather than having been tuned to the test images. Macro-AUC improved from 0.932 to 0.966 with non-overlapping intervals.
 
 \subsection{What the comparison can and cannot show}
 The two models differ in architecture, input resolution, imbalance handling, augmentation, label smoothing and test-time augmentation. I did not run ablations, so the improvement cannot be attributed to any single change. Higher resolution and balanced sampling are plausible main contributors, since melanoma and benign keratosis gained most, but this remains a hypothesis.
 
-The baseline in this study detected 62.2\pct{} of melanomas, while the original capstone model reported 36.3\pct{} on an image-level split. Leakage would be expected to inflate the capstone figure, not lower it. The gap therefore most likely reflects training differences, such as the capstone's partly frozen backbone, rather than the split. It also shows that a figure from a single, unaudited pipeline says little about what a design can achieve.
+The baseline in this study detected 62.2\pct{} of melanomas, while the earlier project's model reported 36.3\pct{} on an image-level split. Leakage would be expected to inflate that earlier figure, not lower it. The gap therefore most likely reflects training differences, such as the earlier project's partly frozen backbone, rather than the split. It also shows that a figure from a single, unaudited pipeline says little about what a design can achieve.
 
 My numbers are not directly comparable with the ISIC 2018 leaderboard, which was scored on the official test set and often used ensembles and external data. My test set is internal, drawn from the same clinics as the training data, and therefore likely easier than truly new data \cite{tschandl2019}.
 
