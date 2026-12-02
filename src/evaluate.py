@@ -41,6 +41,28 @@ def bootstrap(y, p, fn, n=1000, seed=42):
                 float(np.nanpercentile([r[k] for r in rows], 97.5))] for k in rows[0]}
 
 
+def bootstrap_lesions(y, p, fn, groups, n=1000, seed=42):
+    """95% percentile intervals from n resamples of test *lesions*: each resample draws
+    lesions with replacement and keeps all images of every drawn lesion, so images of
+    the same lesion are never treated as independent."""
+    rng = np.random.default_rng(seed)
+    uniq, inv = np.unique(groups, return_inverse=True)
+    members = [np.flatnonzero(inv == g) for g in range(len(uniq))]
+    rows = []
+    for _ in range(n):
+        pick = rng.integers(0, len(uniq), len(uniq))
+        i = np.concatenate([members[g] for g in pick])
+        rows.append(fn(y[i], p[i]))
+    return {k: [float(np.nanpercentile([r[k] for r in rows], 2.5)),
+                float(np.nanpercentile([r[k] for r in rows], 97.5))] for k in rows[0]}
+
+
+def test_lesion_ids(images, out_dir):
+    import pandas as pd
+    s = pd.read_csv(os.path.join(out_dir, "splits.csv")).set_index("image")["lesion_id"]
+    return s.loc[list(images)].values.astype(str)
+
+
 def per_class(y, p):
     pred, cm, out = p.argmax(1), confusion_matrix(y, p.argmax(1), labels=range(len(CLASSES))), {}
     for i, name in enumerate(CLASSES):
@@ -89,12 +111,17 @@ def main():
               "per_class": classes, "confusion_matrix": cm.tolist(),
               "mean_average_precision": float(np.mean([c["average_precision"] for c in classes.values()]))}
 
+    groups = test_lesion_ids(d["test_images"], args.out_dir)
+    result["n_test_lesions"] = int(len(np.unique(groups)))
+    result["test_ci95_lesion"] = bootstrap_lesions(yt, pt, summary_metrics, groups)
+
     # Melanoma screening view: flag an image when P(MEL) >= t, with t fixed on validation data.
     thr = threshold_for_sensitivity(yv == MEL, pv[:, MEL], args.target_sensitivity)
     point = lambda y, p: binary_point(y == MEL, p[:, MEL], thr)          # noqa: E731
     result["melanoma_operating_point"] = {
         "target_validation_sensitivity": args.target_sensitivity, "threshold": thr,
         "validation": point(yv, pv), "test": point(yt, pt), "test_ci95": bootstrap(yt, pt, point),
+        "test_ci95_lesion": bootstrap_lesions(yt, pt, point, groups),
         "test_auc": float(roc_auc_score(yt == MEL, pt[:, MEL]))}
 
     # Malignant (MEL, BCC, AKIEC) vs benign, using summed malignant probability.
@@ -130,6 +157,10 @@ def main():
     print(f"[{args.name}] acc {t['accuracy']:.4f}  balanced acc {t['balanced_accuracy']:.4f} "
           f"({ci['balanced_accuracy'][0]:.3f}-{ci['balanced_accuracy'][1]:.3f})  "
           f"macro AUC {t['macro_auc']:.4f}  MEL sens {t['melanoma_sensitivity']:.4f}")
+    cl = result["test_ci95_lesion"]
+    print(f"   lesion-level 95% CI: balanced acc {cl['balanced_accuracy'][0]:.3f}-{cl['balanced_accuracy'][1]:.3f}"
+          f"  macro AUC {cl['macro_auc'][0]:.3f}-{cl['macro_auc'][1]:.3f}"
+          f"  MEL sens {cl['melanoma_sensitivity'][0]:.3f}-{cl['melanoma_sensitivity'][1]:.3f}")
     mp = result["melanoma_operating_point"]["test"]
     print(f"   melanoma at val-tuned threshold: sens {mp['sensitivity']:.4f} spec {mp['specificity']:.4f}")
 

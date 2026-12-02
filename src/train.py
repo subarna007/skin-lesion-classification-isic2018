@@ -148,7 +148,7 @@ def main():
     np.savez(os.path.join(args.out_dir, f"{args.name}_probs.npz"),
              val_probs=predict(model, val, args, device, tta), val_labels=val["label"].values,
              test_probs=predict(model, test, args, device, tta), test_labels=test["label"].values,
-             test_images=test["image"].values.astype(str))
+             test_images=np.array(test["image"].tolist(), dtype=str))
     with open(os.path.join(args.out_dir, f"{args.name}_train.json"), "w") as fh:
         json.dump({"name": args.name, "config": vars(args), "protocol": df.attrs["protocol"],
                    "n_train": len(train), "n_val": len(val), "n_test": len(test),
