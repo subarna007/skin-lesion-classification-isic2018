@@ -64,11 +64,11 @@
 
 \textbf{Background.} Deep learning models for dermoscopic skin lesion classification are often evaluated on random image-level splits of HAM10000, a dataset that contains several images of the same lesion. Such splits let near-duplicate images fall on both sides and can overstate performance. Melanoma sensitivity, the figure that matters most for triage, is also often reported only at the default decision rule.
 
-\textbf{Methods.} I used the 10,015 images of the ISIC 2018 Task 3 training set (HAM10000) with a split grouped by lesion identifier and stratified by class: 6,987 training, 1,520 validation and 1,508 test images, with no lesion in more than one partition. I compared a ResNet-50 baseline (224\,px, class-weighted cross-entropy, light augmentation) with ConvNeXt-Tiny (384\,px, class-balanced sampling, strong augmentation, flip test-time augmentation). Models were selected on validation balanced accuracy. A melanoma screening threshold was fixed on the validation set for 90\pct{} sensitivity before the test set was used. Test metrics carry 95\pct{} bootstrap confidence intervals (1,000 resamples). Class-specific Grad-CAM maps were inspected, and the model was embedded in a prototype triage application.
+\textbf{Methods.} I used the 10,015 images of the ISIC 2018 Task 3 training set (HAM10000) with a split grouped by lesion identifier and stratified by class: 6,987 training, 1,520 validation and 1,508 test images, with no lesion in more than one partition. I compared a ResNet-50 baseline (224\,px, class-weighted cross-entropy, light augmentation) with ConvNeXt-Tiny (384\,px, class-balanced sampling, strong augmentation, flip test-time augmentation). Models were selected on validation balanced accuracy. A melanoma screening threshold was fixed on the validation set for 90\pct{} sensitivity before the test set was used. Test metrics carry 95\pct{} bootstrap confidence intervals (1,000 resamples of the 1,120 test lesions). Class-specific Grad-CAM maps were inspected, and the model was embedded in a prototype triage application.
 
-\textbf{Results.} ConvNeXt-Tiny reached a balanced accuracy of 76.7\pct{} (95\pct{} CI 72.2--80.9\pct) against 71.3\pct{} (66.4--75.6\pct) for the baseline, and a macro-averaged AUC of 0.966 (0.957--0.974) against 0.932 (0.919--0.944). Melanoma sensitivity as the top prediction rose from 62.2\pct{} to 82.1\pct{} (76.1--87.7\pct). At the validation-tuned threshold, the model flagged 94.2\pct{} (90.4--97.5\pct) of test melanomas at 75.5\pct{} specificity. Actinic keratosis sensitivity fell from 76.1\pct{} to 50.0\pct, and nevi predicted as melanoma were the most frequent error.
+\textbf{Results.} ConvNeXt-Tiny reached a balanced accuracy of 76.7\pct{} (95\pct{} CI 71.2--81.9\pct) against 71.3\pct{} (65.2--77.3\pct) for the baseline, and a macro-averaged AUC of 0.966 (0.956--0.974) against 0.932 (0.915--0.946). Melanoma sensitivity as the top prediction rose from 62.2\pct{} to 82.1\pct{} (75.0--88.1\pct). At the validation-tuned threshold, the model flagged 94.2\pct{} (90.7--97.5\pct) of test melanomas at 75.5\pct{} specificity. Actinic keratosis sensitivity fell from 76.1\pct{} to 50.0\pct, and nevi predicted as melanoma were the most frequent error.
 
-\textbf{Conclusions.} Under a leakage-free protocol, a modern convolutional architecture with class-balanced sampling markedly improved melanoma detection over a conventional ResNet-50 baseline, and a threshold chosen on validation data transferred to the test set. External validation on images from South Asian clinics is needed before any clinical use.
+\textbf{Conclusions.} Under a leakage-free protocol, a modern convolutional architecture with class-balanced sampling markedly improved melanoma detection over a conventional ResNet-50 baseline, and a threshold chosen on validation data transferred to the test set. The screening threshold is a triage and decision-support experiment on a retrospective public dataset, not a clinical validation; external validation on images from South Asian clinics is needed before any clinical use.
 
 \textbf{Keywords:} skin lesion classification; dermoscopy; melanoma; deep learning; ConvNeXt; data leakage; class imbalance; explainability; HAM10000
 }
@@ -182,7 +182,7 @@ After every epoch, balanced accuracy (the mean of the seven per-class sensitivit
 For melanoma screening, an image is flagged when its predicted melanoma probability reaches a threshold $t$. I set $t$ as the largest value giving at least 90\pct{} sensitivity on the validation melanomas: if $s_{(1)}\ge\dots\ge s_{(m)}$ are the melanoma probabilities of the $m=168$ validation melanomas, $t = s_{(\lceil 0.9m\rceil)}$. The threshold was then applied unchanged to the test set. The same procedure was applied to a malignant-versus-benign view, in which the probabilities of melanoma, basal cell carcinoma and actinic keratosis are summed.
 
 \subsection{Evaluation}
-On the test set I report accuracy, balanced accuracy, macro-averaged F1 and macro-averaged one-versus-rest ROC-AUC, plus per-class sensitivity, specificity, F1, ROC-AUC and average precision. 95\pct{} confidence intervals are percentile intervals from 1,000 bootstrap resamples of the test images \cite{efron1993}.
+On the test set I report accuracy, balanced accuracy, macro-averaged F1 and macro-averaged one-versus-rest ROC-AUC, plus per-class sensitivity, specificity, F1, ROC-AUC and average precision. 95\pct{} confidence intervals are percentile intervals from 1,000 bootstrap resamples of test lesions \cite{efron1993}: each resample draws 1,120 lesion identifiers with replacement and keeps all images of each drawn lesion, so repeated images of one lesion are not treated as independent. Intervals that resample images instead are slightly narrower and are kept in the results files.
 
 \subsection{Explainability}
 Grad-CAM \cite{selvaraju2017} maps were computed at the last block of the final stage of each network, for the predicted class. I inspected two test images per class, taken automatically as the first two of each class in the split file.
@@ -198,23 +198,23 @@ Experiments used PyTorch \cite{paszke2019}, timm \cite{wightman2019} and scikit-
 % ------------------------------------------------------------------ 4
 \section{Results}
 \subsection{Overall performance}
-ConvNeXt-Tiny outperformed the baseline on every summary metric (Table~\ref{tab:overall}). The macro-AUC intervals do not overlap. The balanced-accuracy intervals overlap between 72.2\pct{} and 75.6\pct, so the size of that gain is less certain. The largest change was in melanoma sensitivity, which rose by 19.9 percentage points.
+ConvNeXt-Tiny outperformed the baseline on every summary metric (Table~\ref{tab:overall}). The macro-AUC intervals do not overlap. The balanced-accuracy intervals overlap between 71.2\pct{} and 77.3\pct, so the size of that gain is less certain. The largest change was in melanoma sensitivity, which rose by 19.9 percentage points.
 
 \begin{table}[ht]
 \centering
-\caption{Test-set performance (1,508 images, 1,120 lesions). Brackets are 95\pct{} bootstrap confidence intervals.}
+\caption{Test-set performance (1,508 images, 1,120 lesions). Brackets are 95\pct{} confidence intervals from 1,000 bootstrap resamples of lesions.}
 \label{tab:overall}
 \small
 \begin{tabular}{@{}lll@{}}
 \toprule
 Metric & ResNet-50 baseline & ConvNeXt-Tiny \\
 \midrule
-Accuracy & 74.7\pct{} (72.4--76.9) & 78.6\pct{} (76.6--80.8) \\
-Balanced accuracy & 71.3\pct{} (66.4--75.6) & 76.7\pct{} (72.2--80.9) \\
-Macro-F1 & 0.609 (0.561--0.648) & 0.725 (0.675--0.762) \\
-Macro-AUC & 0.932 (0.919--0.944) & 0.966 (0.957--0.974) \\
+Accuracy & 74.7\pct{} (72.0--77.3) & 78.6\pct{} (75.9--80.9) \\
+Balanced accuracy & 71.3\pct{} (65.2--77.3) & 76.7\pct{} (71.2--81.9) \\
+Macro-F1 & 0.609 (0.548--0.656) & 0.725 (0.669--0.767) \\
+Macro-AUC & 0.932 (0.915--0.946) & 0.966 (0.956--0.974) \\
 Mean average precision & 0.684 & 0.808 \\
-Melanoma sensitivity (top prediction) & 62.2\pct{} (54.6--69.2) & 82.1\pct{} (76.1--87.7) \\
+Melanoma sensitivity (top prediction) & 62.2\pct{} (53.3--71.3) & 82.1\pct{} (75.0--88.1) \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -263,8 +263,8 @@ The threshold chosen on validation data transferred well to the test set (Table~
 \toprule
 Model & Threshold & \makecell{Validation\\sens.\ / spec.} & \makecell{Test sensitivity\\(95\pct{} CI)} & \makecell{Test\\specificity} & \makecell{Melanoma\\ROC-AUC} \\
 \midrule
-ResNet-50 baseline & 0.067 & 90.5\pct{} / 59.5\pct & 91.0\pct{} (86.4--95.2) & 63.6\pct & 0.869 \\
-ConvNeXt-Tiny & 0.217 & 90.5\pct{} / 71.2\pct & 94.2\pct{} (90.4--97.5) & 75.5\pct & 0.933 \\
+ResNet-50 baseline & 0.067 & 90.5\pct{} / 59.5\pct & 91.0\pct{} (85.9--95.9) & 63.6\pct & 0.869 \\
+ConvNeXt-Tiny & 0.217 & 90.5\pct{} / 71.2\pct & 94.2\pct{} (90.7--97.5) & 75.5\pct & 0.933 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -314,7 +314,6 @@ Grad-CAM maps were mostly centred on the lesion, which argues against reliance o
   \item All images come from one public dataset, mostly from clinics in Austria and Australia and from patients with lighter skin. Models of this kind lose substantial performance on darker skin tones \cite{daneshjou2022}, and performance on patients in Nepal is unknown.
   \item The test set is an internal held-out split, not an external or prospective cohort, and the official ISIC 2018 test labels were not used.
   \item Each model was trained once with one seed, and hyperparameters were not tuned.
-  \item Bootstrap intervals resample images rather than lesions; with 1,508 images from 1,120 lesions, they may be slightly too narrow.
   \item The dermatofibroma and vascular classes have 24 and 15 test images, and the validation set holds only 10 dermatofibromas.
   \item The prototype application has not been evaluated with clinicians or patients.
 \end{itemize}
@@ -483,7 +482,7 @@ Model architecture and initialisation & Section 3.3; ImageNet-pretrained ResNet-
 Training details and hyperparameters & Section 3.3, Table 2, Supplement (Reproducibility) \\
 Model selection & Section 3.4; validation balanced accuracy only \\
 Operating point & Section 3.4, Table 5; threshold fixed on validation data \\
-Metrics and statistical uncertainty & Section 3.5; bootstrap 95\pct{} confidence intervals \\
+Metrics and statistical uncertainty & Section 3.5; lesion-level bootstrap 95\pct{} confidence intervals \\
 Per-class performance and failure analysis & Sections 4.2 and 4.4, Figures 2--3, Table S1 \\
 Explainability & Sections 3.6 and 4.5, Figure 4 \\
 External validation & Not performed; stated in Section 5.5 \\
