@@ -71,6 +71,32 @@ def gradcam_reference(model, x, cls):
         return cam(input_tensor=x, targets=[ClassifierOutputTarget(cls)])[0]
 
 
+def f16_storage(src, dst, min_size=1024):
+    """Store large float weights as float16 but compute in float32: each weight becomes a
+    float16 initializer followed by a Cast to float32. ONNX Runtime folds the casts once at
+    load time, so the file is half the size and inference runs at full float32 speed
+    (a fully float16 graph is very slow on CPU and WebAssembly, which lack float16 kernels)."""
+    import onnx
+    from onnx import TensorProto, helper, numpy_helper
+    m = onnx.load(src)
+    g = m.graph
+    keep, casts = [], []
+    for init in g.initializer:
+        if init.data_type == TensorProto.FLOAT and int(np.prod(init.dims)) >= min_size:
+            arr = numpy_helper.to_array(init).astype(np.float16)
+            keep.append(numpy_helper.from_array(arr, init.name + "__f16"))
+            casts.append(helper.make_node("Cast", [init.name + "__f16"], [init.name], to=TensorProto.FLOAT))
+        else:
+            keep.append(init)
+    del g.initializer[:]
+    g.initializer.extend(keep)
+    nodes = casts + list(g.node)
+    del g.node[:]
+    g.node.extend(nodes)
+    onnx.checker.check_model(m)
+    onnx.save(m, dst)
+
+
 def norm01(a):
     a = a - a.min()
     return a / (a.max() + 1e-8)
@@ -120,11 +146,8 @@ def main():
     from onnxruntime.quantization import QuantType, quantize_dynamic
     int8 = os.path.join(args.out, "dermassist_int8.onnx")
     quantize_dynamic(fp32, int8, weight_type=QuantType.QUInt8)
-    from onnxconverter_common import float16
-    import onnx
-    m16 = float16.convert_float_to_float16(onnx.load(fp32), keep_io_types=True)
-    fp16 = os.path.join(args.out, "dermassist_fp16.onnx")
-    onnx.save(m16, fp16)
+    fp16 = os.path.join(args.out, "dermassist_f16w.onnx")
+    f16_storage(fp32, fp16)
 
     # 3. score every version on the held-out test set with onnxruntime (CPU, as in a browser)
     import onnxruntime as ort
@@ -134,7 +157,7 @@ def main():
     report = {"max_abs_prob_diff_torch_vs_closed_form": float((probs - ref).abs().max()),
               "gradcam_corr": cam_corr, "n_test": int(len(rows)), "versions": {}}
     ref_probs = None
-    for name, path in [("fp32", fp32), ("fp16", fp16), ("int8", int8)]:
+    for name, path in [("fp32", fp32), ("f16w", fp16), ("int8", int8)]:
         sess = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
         P = []
         for pth in rows.path:
